@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>IoT Vehicle Tracking &amp; Theft Prevention Dashboard</title>
+
+  <!-- Leaflet 1.9.4 CSS -->
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+    crossorigin=""
+  />
+
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- Top Navigation & Connection Bar -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-icon" aria-hidden="true">🚗</div>
+      <div>
+        <h1>IoT Vehicle Telematics &amp; Anti-Theft Console</h1>
+        <p class="subtitle">Real-Time GPS Tracking &bull; MQTT Remote Immobilizer</p>
+      </div>
+    </div>
+
+    <div class="topbar-controls">
+      <div class="topic-group">
+        <label for="topicPrefixInput">Topic Prefix</label>
+        <input
+          type="text"
+          id="topicPrefixInput"
+          value="iot_veh_tracker_demo"
+          placeholder="e.g. iot_veh_tracker_demo"
+          spellcheck="false"
+        />
+        <button id="applyTopicBtn" class="btn btn-secondary btn-sm">Apply</button>
+      </div>
+
+      <label class="switch-pill" title="Test tracking, geofencing, and engine lock without physical ESP32 hardware">
+        <input type="checkbox" id="simModeToggle" />
+        <span class="switch-slider"></span>
+        <span class="switch-label">Browser Simulator</span>
+      </label>
+
+      <span id="mqttStatusBadge" class="status-badge badge-connecting">
+        Connecting WSS...
+      </span>
+    </div>
+  </header>
+
+  <!-- Dynamic Theft / Safety Alert Banner -->
+  <section id="alertBanner" class="alert-banner alert-normal" role="status">
+    <div class="alert-content">
+      <span id="alertText">System Ready — Waiting for ESP32 telemetry or click "Start Simulated Drive" to test without hardware.</span>
+    </div>
+    <button id="soundToggleBtn" class="btn btn-ghost btn-sm" type="button">
+      🔊 Alarm Sound: ON
+    </button>
+  </section>
+
+  <!-- Main Workspace -->
+  <main class="dashboard-grid">
+    <!-- Left Column: Map + Live Telemetry KPIs -->
+    <section class="left-column">
+      <div class="card map-card">
+        <div class="card-header">
+          <h2>Live Vehicle Map &amp; Geofence</h2>
+          <div class="map-actions">
+            <button id="centerMapBtn" class="btn btn-secondary btn-sm" type="button">🎯 Center</button>
+            <button id="setBaseBtn" class="btn btn-secondary btn-sm" type="button">📍 Set Park Base</button>
+            <button id="clearRouteBtn" class="btn btn-secondary btn-sm" type="button">🧹 Clear Route</button>
+          </div>
+        </div>
+        <div id="map"></div>
+      </div>
+
+      <!-- KPI Metrics Grid -->
+      <div class="kpi-grid">
+        <div class="card kpi-card">
+          <span class="kpi-label">Live Speed</span>
+          <div class="kpi-value"><span id="kpiSpeed">0.0</span> <small>km/h</small></div>
+          <div class="progress-track">
+            <div id="speedBarFill" class="progress-fill" style="width: 0%;"></div>
+          </div>
+        </div>
+
+        <div class="card kpi-card">
+          <span class="kpi-label">Engine Immobilizer</span>
+          <div id="kpiEngineState" class="kpi-value state-unlocked">UNLOCKED</div>
+          <span id="kpiStatusSub" class="kpi-sub">Ignition circuit active</span>
+        </div>
+
+        <div class="card kpi-card">
+          <span class="kpi-label">Geofence Distance</span>
+          <div id="kpiGeofence" class="kpi-value">0 <small>m</small></div>
+          <span id="kpiGeofenceSub" class="kpi-sub">Inside Safe Zone</span>
+        </div>
+
+        <div class="card kpi-card">
+          <span class="kpi-label">GPS Coordinates</span>
+          <div id="kpiCoords" class="kpi-value kpi-coords">12.97160, 77.59457</div>
+          <span id="kpiSource" class="kpi-sub">Source: Waiting...</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Right Column: Engine Control + Simulator + Activity Log -->
+    <aside class="right-column">
+      <!-- Remote Immobilizer Controls -->
+      <div class="card">
+        <div class="card-header">
+          <h2>Remote Engine Control</h2>
+          <span class="chip">MQTT Control</span>
+        </div>
+        <div class="control-buttons">
+          <button id="btnLock" class="btn btn-danger" type="button">
+            🔒 LOCK ENGINE
+          </button>
+          <button id="btnUnlock" class="btn btn-success" type="button">
+            🔓 UNLOCK ENGINE
+          </button>
+          <button id="btnAlarm" class="btn btn-warning" type="button">
+            🚨 TRIGGER BUZZER ALARM
+          </button>
+        </div>
+        <p class="safety-note">
+          <strong>Safety Interlock:</strong> If vehicle speed is above <code>5.0 km/h</code>,
+          the lock command queues as <em>Lock Pending</em> and cuts the relay only after the vehicle stops.
+        </p>
+
+        <div class="slider-row">
+          <label for="geofenceRadiusInput">
+            Geofence Radius: <strong id="geofenceRadiusVal">200 m</strong>
+          </label>
+          <input
+            type="range"
+            id="geofenceRadiusInput"
+            min="50"
+            max="1000"
+            step="50"
+            value="200"
+          />
+        </div>
+      </div>
+
+      <!-- Zero-Hardware Browser Simulator -->
+      <div id="simPanel" class="card sim-card">
+        <div class="card-header">
+          <h2>Browser Hardware Simulator</h2>
+          <span class="chip chip-blue">No Hardware Needed</span>
+        </div>
+        <p class="sim-desc">
+          Emulates an ESP32 + NEO-6M GPS + Relay node right in your browser (publishes &amp; receives commands over live MQTT when online).
+        </p>
+
+        <div class="sim-buttons">
+          <button id="simDriveBtn" class="btn btn-primary btn-sm" type="button">
+            ▶ Start Simulated Drive
+          </button>
+          <button id="simStopBtn" class="btn btn-secondary btn-sm" type="button">
+            ⏸ Stop (0 km/h)
+          </button>
+          <button id="simTheftBtn" class="btn btn-danger btn-sm" type="button">
+            🚨 Simulate Theft (Move Locked)
+          </button>
+          <button id="simResetBtn" class="btn btn-secondary btn-sm" type="button">
+            ↺ Reset to Base
+          </button>
+        </div>
+
+        <div class="slider-row">
+          <label for="simSpeedSlider">
+            Simulated Speed: <strong id="simSpeedVal">30 km/h</strong>
+          </label>
+          <input
+            type="range"
+            id="simSpeedSlider"
+            min="0"
+            max="80"
+            step="2"
+            value="30"
+          />
+        </div>
+      </div>
+
+      <!-- Live Telemetry & Command Log -->
+      <div class="card log-card">
+        <div class="card-header">
+          <h2>Live Event Log</h2>
+          <button id="clearLogBtn" class="btn btn-ghost btn-sm" type="button">Clear</button>
+        </div>
+        <ul id="eventLog" class="event-log"></ul>
+      </div>
+    </aside>
+  </main>
+
+  <!-- Leaflet 1.9.4 JS -->
+  <script
+    src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+    crossorigin=""
+  ></script>
+
+  <!-- MQTT.js Browser Bundle (WSS WebSocket client) -->
+  <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+
+  <script src="app.js"></script>
+</body>
+</html>
