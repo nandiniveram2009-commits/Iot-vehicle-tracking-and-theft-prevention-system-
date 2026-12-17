@@ -4,6 +4,16 @@ A real-time GPS vehicle telematics, geofencing, and remote engine immobilization
 
 ---
 
+# iot-vehicle-tracking-system/
+├── firmware/
+│   └── esp32_tracker.ino
+├── frontend/
+│   ├── index.html
+│   ├── style.css
+│   └── app.js
+└── README.md
+
+
 ## Key Features
 
 - **Live GPS Tracking:** Streams latitude, longitude, speed (km/h), and satellite count over MQTT.
@@ -152,3 +162,9 @@ Then in your GitHub repository:
 2. Confirm the MQTT badge turns **Connected (WSS)**.
 3. Toggle **Browser Hardware Simulator** ON.
 4. Click **Start Simulated Drive**, **Simulate Theft (Move While Locked)**, or **LOCK / UNLOCK ENGINE** to see real-time marker movement, speed-safety queuing, route polylines, and geofence alerts live in your browser.
+
+
+## Authors
+
+* **GitHub:** [nandiniverma2009](https://github.com)
+* **LinkedIn:** [NandiniVerma](https://linkedin.com)
